@@ -1,6 +1,6 @@
 # TODO
 
-- [ ] Dark Mode with new background (w/ dark mode slider)
+- [x] Dark Mode with new background (w/ dark mode slider)
 - [ ] Background music (/w speaker icon bottom right)
   - [ ] When hovering speaker icon, show volume slider and song name (w/ link to song Audio 00wind by Next To Blue)
 - [ ] Add an intro screen that reveals my logo centered on a black background with pretty SVG path animations

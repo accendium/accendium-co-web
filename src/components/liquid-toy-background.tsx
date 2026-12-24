@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 type LiquidToyBackgroundProps = {
+  dark?: boolean
   /** Extra classes for the canvas (defaults to a fixed, full-viewport layer). */
   className?: string
   /** Device pixel ratio cap. Lower it to trade sharpness for performance. */
@@ -315,6 +316,7 @@ uniform vec4 iMouse;
 uniform sampler2D iChannel0;
 uniform sampler2D iChannel1;
 uniform float iDebugLayers;
+uniform float iDark;
 
 out vec4 outColor;
 ${COMMON_GLSL}
@@ -370,8 +372,8 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     color -= dither.x*ditherStrength;
 
     // background blend
-    vec3 background = vec3(1);
-    background *= smoothstep(1.5,-.5,length(uv-.5));
+    float vignette = 1. - smoothstep(-.5, 1.5, length(uv-.5));
+    vec3 background = mix(vec3(1), vec3(.055, .065, .10), iDark) * vignette;
     color = mix(background, clamp(color, 0., 1.), ss(.01,.1,gray));
 
     // display layers when clic
@@ -530,6 +532,7 @@ const createRenderTarget = (
 // ---------------------------------------------------------------------------
 
 export default function LiquidToyBackground({
+  dark = false,
   className = 'fixed inset-0 z-0 h-full w-full',
   maxPixelRatio = 2,
   followCursor = true,
@@ -538,6 +541,12 @@ export default function LiquidToyBackground({
   playClickNotes = true,
 }: LiquidToyBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // Update the palette without recreating the fluid buffers.
+  const darkRef = useRef(dark)
+  useEffect(() => {
+    darkRef.current = dark
+  }, [dark])
+
   // Bumped when the GL context is restored, to rebuild every GPU resource.
   const [contextEpoch, setContextEpoch] = useState(0)
 
@@ -583,6 +592,7 @@ export default function LiquidToyBackground({
       mouse: uniform(imageProgram, 'iMouse'),
       channel0: uniform(imageProgram, 'iChannel0'),
       channel1: uniform(imageProgram, 'iChannel1'),
+      dark: uniform(imageProgram, 'iDark'),
       debugLayers: uniform(imageProgram, 'iDebugLayers'),
     }
 
@@ -727,7 +737,7 @@ export default function LiquidToyBackground({
     const strum = { active: false, zone: -1, lastNoteAt: 0 }
     // Tracked separately from the strum, which the notes can be turned off
     // independently of: this is what suppresses touch scrolling mid-drag.
-    let dragging = false
+    let activePointer: number | null = null
 
     const endStrum = () => {
       strum.active = false
@@ -759,7 +769,7 @@ export default function LiquidToyBackground({
     // began on the background is suppressed, so the page still scrolls
     // normally everywhere else.
     const handleTouchMove = (event: TouchEvent) => {
-      if (dragging && event.cancelable) event.preventDefault()
+      if (activePointer !== null && event.cancelable) event.preventDefault()
     }
 
     const strumTo = (clientY: number, rect: DOMRect) => {
@@ -772,6 +782,7 @@ export default function LiquidToyBackground({
     }
 
     const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== activePointer) return
       const rect = canvas.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
 
@@ -798,15 +809,19 @@ export default function LiquidToyBackground({
     // Clearing the drag here too, so a pointer that vanished cannot leave touch
     // scrolling suppressed.
     const releasePointer = () => {
-      dragging = false
+      activePointer = null
       endStrum()
       releaseBlob()
     }
+    const handlePointerEnd = (event: PointerEvent) => {
+      if (event.pointerId === activePointer) releasePointer()
+    }
     const handlePointerOut = (event: PointerEvent) => {
-      if (!event.relatedTarget) releasePointer()
+      if (!event.relatedTarget) handlePointerEnd(event)
     }
 
     const handlePointerDown = (event: PointerEvent) => {
+      if (activePointer !== null || event.button !== 0) return
       // Clicks on the card and its links belong to the foreground, not here.
       const target = event.target as HTMLElement | null
       if (target?.closest('[data-foreground-component]')) return
@@ -816,7 +831,7 @@ export default function LiquidToyBackground({
       const y = event.clientY - rect.top
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return
 
-      dragging = true
+      activePointer = event.pointerId
       // The press is what hands the blob over, so seed the stroke at the point
       // of impact: without this it would sweep in from wherever it last was.
       // A click landing on top of a lingering one takes it over from here.
@@ -902,6 +917,7 @@ export default function LiquidToyBackground({
       gl.uniform3f(imageUniforms.resolution, canvas.width, canvas.height, 1)
       gl.uniform1f(imageUniforms.time, time)
       gl.uniform4f(imageUniforms.mouse, mouse.x, mouse.y, mouse.active, 0)
+      gl.uniform1f(imageUniforms.dark, darkRef.current ? 1 : 0)
       gl.uniform1f(imageUniforms.debugLayers, showDebugLayers ? 1 : 0)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, write.texture)
@@ -916,6 +932,7 @@ export default function LiquidToyBackground({
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        releasePointer()
         running = false
         cancelAnimationFrame(animationFrame)
       } else if (!running) {
@@ -938,8 +955,8 @@ export default function LiquidToyBackground({
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true })
     window.addEventListener('pointerdown', handlePointerDown, { passive: true })
-    window.addEventListener('pointerup', releasePointer, { passive: true })
-    window.addEventListener('pointercancel', releasePointer, { passive: true })
+    window.addEventListener('pointerup', handlePointerEnd, { passive: true })
+    window.addEventListener('pointercancel', handlePointerEnd, { passive: true })
     // Not passive: this one has to be able to preventDefault.
     window.addEventListener('touchmove', handleTouchMove, { passive: false })
     window.addEventListener('pointerout', handlePointerOut)
@@ -955,8 +972,8 @@ export default function LiquidToyBackground({
       cancelAnimationFrame(animationFrame)
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('pointerup', releasePointer)
-      window.removeEventListener('pointercancel', releasePointer)
+      window.removeEventListener('pointerup', handlePointerEnd)
+      window.removeEventListener('pointercancel', handlePointerEnd)
       window.removeEventListener('touchmove', handleTouchMove)
       window.removeEventListener('pointerout', handlePointerOut)
       window.removeEventListener('blur', releasePointer)
@@ -983,7 +1000,7 @@ export default function LiquidToyBackground({
           target="_blank"
           rel="noopener noreferrer"
           data-foreground-component
-          className="fixed bottom-3 right-3 z-30 text-[10px] tracking-wide text-black/40 transition-colors hover:text-black/70"
+          className={`absolute bottom-3 right-3 z-30 text-[10px] tracking-wide transition-colors ${dark ? 'text-white/70 hover:text-white' : 'text-black/65 hover:text-black'}`}
         >
           &ldquo;Liquid Toy&rdquo; by Leon Denise
         </a>

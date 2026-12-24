@@ -19,8 +19,6 @@ export type ProfileCardVariant = "dark" | "light";
 const ENTRANCE_DELAY_MS = 3000;
 /** How long it then takes to drift into focus. */
 const ENTRANCE_DURATION_MS = 1800;
-/** How far out of focus it starts. */
-const ENTRANCE_BLUR = "8px";
 /**
  * Eased off both ends rather than rushed at the front the way `ease-out` is,
  * which spends most of a long fade already nearly opaque. This is a
@@ -90,7 +88,7 @@ const VARIANTS: Record<
   }
 > = {
   dark: {
-    card: "border-white/20 bg-transparent",
+    card: "border-white/20 bg-neutral-950/65",
     logoSrc: "/logo_white.svg",
     logo: "[filter:drop-shadow(0_0_8px_rgba(255,255,255,0.6))_drop-shadow(0_0_16px_rgba(255,255,255,0.35))]",
     title:
@@ -142,6 +140,10 @@ export default function ProfileCard({
   const hover = useRef({ pitch: 0, yaw: 0, over: false });
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPhase("done");
+      return;
+    }
     const reveal = setTimeout(() => setPhase("revealing"), ENTRANCE_DELAY_MS);
     const settle = setTimeout(
       () => setPhase("done"),
@@ -245,44 +247,27 @@ export default function ProfileCard({
     }
   }, [isCardOpen]);
 
-  // Hidden rather than merely transparent, so the invisible card cannot
-  // swallow clicks meant for the background, and is out of the tab order.
+  // Keep the whole card painted as one layer, but disable input while invisible.
   const waiting = phase === "waiting";
 
   return (
     // The wrapper spans the viewport purely to centre the card, so it must not
     // swallow clicks meant for whatever sits behind it.
     <div
-      className="relative z-10 min-h-screen flex items-center justify-center p-4 pointer-events-none"
+      className="relative z-10 min-h-dvh flex items-center justify-center px-4 py-16 pointer-events-none"
       style={{ perspective: `${PERSPECTIVE_PX}px` }}
     >
       <Card
         ref={cardRef}
+        inert={waiting || !isCardOpen}
         data-foreground-component
-        className={`w-full select-none max-w-md mx-auto backdrop-blur-lg supports-[-moz-appearance:none]:backdrop-blur-none rounded-2xl p-8 border shadow-2xl gap-0 ${styles.card}
-           ${isCardOpen ? "pointer-events-auto" : "pointer-events-none"}`}
+        className={`w-full select-none max-w-md mx-auto rounded-2xl px-8 py-3 min-[450px]:py-8 border shadow-2xl gap-0 ${styles.card}
+           ${isCardOpen && !waiting ? "pointer-events-auto" : "pointer-events-none"}`}
         style={{
-          visibility: waiting ? "hidden" : "visible",
           opacity: isCardOpen && !waiting ? 1 : 0,
-          // Held blurred while it waits, which is the state the reveal
-          // transitions out of, then dropped entirely once it has arrived.
-          // A filter left on the card — even a no-op blur(0px) — makes it its
-          // own backdrop root, and Firefox then has nothing behind the glass
-          // to frost. Chrome is happy either way, so this only shows up there.
-          filter: waiting
-            ? `blur(${ENTRANCE_BLUR})`
-            : phase === "done"
-              ? "none"
-              : "blur(0px)",
-          transition:
-            phase === "revealing"
-              ? `opacity ${ENTRANCE_DURATION_MS}ms ${ENTRANCE_EASING}, filter ${ENTRANCE_DURATION_MS}ms ${ENTRANCE_EASING}`
-              : "opacity 180ms ease",
-          // The float and the lean are written straight to the transform each
-          // frame, with their own easing, so nothing may transition it here.
-          // No will-change either: it buys nothing on an element that is
-          // already being transformed every frame, and it is one more thing
-          // that can cost the card its backdrop.
+          transition: phase === "revealing" && isCardOpen
+            ? `opacity ${ENTRANCE_DURATION_MS}ms ${ENTRANCE_EASING}`
+            : "opacity 180ms ease",
         }}
       >
         <CardHeader className="pb-4 pr-0">
@@ -292,7 +277,10 @@ export default function ProfileCard({
               type="button"
               variant="outline"
               size="icon-sm"
-              onClick={() => setIsCardOpen?.(false)}
+              onClick={() => {
+                setPhase("done");
+                setIsCardOpen?.(false);
+              }}
               className={styles.closeButton}
               aria-label="Close profile card"
             >
@@ -328,7 +316,7 @@ export default function ProfileCard({
                 <Button
                   key={index}
                   variant="outline"
-                  className={`w-full justify-center gap-3 py-3.5 px-6 rounded-xl backdrop-blur-sm hover:shadow-lg font-medium font-sans ${styles.linkButton}`}
+                  className={`w-full justify-center gap-3 py-3.5 px-6 rounded-xl transition-colors hover:shadow-lg font-medium font-sans ${styles.linkButton}`}
                   asChild
                 >
                   <Link
