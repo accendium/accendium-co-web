@@ -37,6 +37,7 @@ const LINKS = [
 
 export default function PersonalLinkPage() {
   const audio = useRef<HTMLAudioElement>(null);
+  const [volume, setVolume] = useState(35);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   const [revealing, setRevealing] = useState(true);
@@ -44,7 +45,7 @@ export default function PersonalLinkPage() {
   function playMusic() {
     const track = audio.current;
     if (!track) return;
-    track.volume = 0.35;
+    track.volume = volume / 100;
     void track.play().catch(() => setPlaying(false));
   }
 
@@ -69,6 +70,11 @@ export default function PersonalLinkPage() {
         <>
           <Home
             playing={playing}
+            volume={volume}
+            onVolumeChange={(value) => {
+              setVolume(value);
+              if (audio.current) audio.current.volume = value / 100;
+            }}
             toggleMusic={() => audio.current?.paused ? playMusic() : audio.current?.pause()}
           />
           {revealing && (
@@ -87,7 +93,14 @@ export default function PersonalLinkPage() {
   );
 }
 
-function Home({ playing, toggleMusic }: { playing: boolean; toggleMusic: () => void }) {
+type MusicControls = {
+  playing: boolean;
+  toggleMusic: () => void;
+  volume: number;
+  onVolumeChange: (value: number) => void;
+};
+
+function Home({ playing, toggleMusic, volume, onVolumeChange }: MusicControls) {
   const glassRef = useRef<HTMLCanvasElement>(null);
   // Firefox can report backdrop-filter support and still paint a sharp WebGL layer.
   const useCanvasBlur = CSS.supports("-moz-appearance", "none") || !CSS.supports("backdrop-filter", "blur(1px)");
@@ -121,27 +134,45 @@ function Home({ playing, toggleMusic }: { playing: boolean; toggleMusic: () => v
       className={`min-h-dvh relative overflow-hidden select-none ${dark ? "bg-neutral-950" : "bg-neutral-300"}`}
     >
       <LiquidToyBackground dark={dark} glassRef={useCanvasBlur ? glassRef : undefined} />
-      <button
-        type="button"
-        data-foreground-component
-        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-        onClick={toggleTheme}
-        className={`absolute right-3 top-2 z-20 grid size-11 place-items-center cursor-pointer rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 ${dark ? "text-white" : "text-black"}`}
-      >
-        {dark ? <Sun size={19} /> : <Moon size={19} />}
-      </button>
       <div
         data-foreground-component
-        className={`absolute bottom-2 right-4 z-20 flex items-center gap-1 ${dark ? "text-white" : "text-black"}`}
+        className={`absolute right-3 top-2 z-20 flex items-center ${dark ? "text-white" : "text-black"}`}
       >
+        <div className="music-control flex flex-row-reverse items-center">
+          <button
+            type="button"
+            aria-label={playing ? "Pause music" : "Play music"}
+            onClick={toggleMusic}
+            className="grid size-11 cursor-pointer place-items-center rounded-full opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+          >
+            {playing && volume > 0 ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
+          <div className="music-slider">
+            <input
+              type="range"
+              aria-label="Music volume"
+              aria-valuetext={`${volume}%`}
+              min={0}
+              max={100}
+              value={volume}
+              onChange={(event) => onVolumeChange(event.currentTarget.valueAsNumber)}
+              className="h-11 w-28 shrink-0 cursor-pointer accent-current focus-visible:-outline-offset-4"
+            />
+          </div>
+        </div>
         <button
           type="button"
-          aria-label={playing ? "Pause music" : "Play music"}
-          onClick={toggleMusic}
-          className="grid size-11 cursor-pointer place-items-center rounded-full opacity-70 hover:opacity-100"
+          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          onClick={toggleTheme}
+          className="grid size-11 place-items-center cursor-pointer rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100"
         >
-          {playing ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          {dark ? <Sun size={19} /> : <Moon size={19} />}
         </button>
+      </div>
+      <div
+        data-foreground-component
+        className={`absolute bottom-2 right-4 z-20 ${dark ? "text-white" : "text-black"}`}
+      >
         <div className="flex flex-col items-end text-[11px] leading-5 tracking-wide">
           <a
             href="https://open.spotify.com/track/5IZ2nqUxdweIACqP6peAlP?si=21e0ddc8da8349c9"

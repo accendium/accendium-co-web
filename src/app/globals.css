@@ -155,3 +155,20 @@
     animation-duration: 1ms;
   }
 }
+
+.music-slider {
+  display: flex;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 240ms cubic-bezier(.2, .7, .3, 1), opacity 160ms ease;
+}
+
+.music-control:is(:hover, :has(:focus-visible), :has(input:active)) .music-slider {
+  width: 7rem;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .music-slider { transition: none; }
+}
