@@ -120,3 +120,38 @@
     @apply bg-background text-foreground;
   }
 }
+
+@keyframes type-letter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes draw-border {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes reveal-site {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.intro-letter {
+  animation: type-letter 1ms steps(1) backwards;
+}
+
+.intro-border {
+  stroke-dasharray: 1;
+  animation: draw-border 650ms ease-in-out 2200ms backwards;
+}
+
+.site-curtain {
+  animation: reveal-site 1100ms ease-in-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-letter, .intro-border, .site-curtain {
+    animation-delay: 0ms !important;
+    animation-duration: 1ms;
+  }
+}

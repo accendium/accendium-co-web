@@ -1,10 +1,11 @@
 "use client";
 
+import Intro from "@/components/intro";
 import LiquidToyBackground from "@/components/liquid-toy-background";
 import ProfileCard from "@/components/profile-card";
 import { Button } from "@/components/ui/button";
-import { Github, Mail, Menu, Moon, Sun, Twitter, Youtube, Cloud } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Github, Mail, Menu, Moon, Sun, Twitter, Youtube, Cloud, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 const LINKS = [
   {
@@ -34,7 +35,62 @@ const LINKS = [
   },
 ];
 
-export default function Component() {
+export default function PersonalLinkPage() {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [revealing, setRevealing] = useState(true);
+
+  function playMusic() {
+    const track = audio.current;
+    if (!track) return;
+    track.volume = 0.35;
+    void track.play().catch(() => setPlaying(false));
+  }
+
+  function enter() {
+    // Keep play() in the user gesture, before the fade to black.
+    playMusic();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => setStarted(true), reduced ? 0 : 600);
+  }
+
+  return (
+    <>
+      <audio
+        ref={audio}
+        src="/sounds/audio-00wind.mp3"
+        preload="auto"
+        loop
+        onPlaying={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      {started ? (
+        <>
+          <Home
+            playing={playing}
+            toggleMusic={() => audio.current?.paused ? playMusic() : audio.current?.pause()}
+          />
+          {revealing && (
+            <div
+              aria-hidden="true"
+              data-foreground-component
+              className="site-curtain fixed inset-0 z-50 bg-black"
+              onAnimationEnd={() => setRevealing(false)}
+            />
+          )}
+        </>
+      ) : (
+        <Intro onEnter={enter} />
+      )}
+    </>
+  );
+}
+
+function Home({ playing, toggleMusic }: { playing: boolean; toggleMusic: () => void }) {
+  const glassRef = useRef<HTMLCanvasElement>(null);
+  // Firefox can report backdrop-filter support and still paint a sharp WebGL layer.
+  const useCanvasBlur = CSS.supports("-moz-appearance", "none") || !CSS.supports("backdrop-filter", "blur(1px)");
   const [isCardOpen, setIsCardOpen] = useState(true);
 
   const [dark, setDark] = useState(false);
@@ -64,22 +120,50 @@ export default function Component() {
     <div
       className={`min-h-dvh relative overflow-hidden select-none ${dark ? "bg-neutral-950" : "bg-neutral-300"}`}
     >
-      <LiquidToyBackground dark={dark} />
+      <LiquidToyBackground dark={dark} glassRef={useCanvasBlur ? glassRef : undefined} />
       <button
         type="button"
         data-foreground-component
-        role="switch"
-        aria-label="Dark mode"
-        aria-checked={dark}
+        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
         onClick={toggleTheme}
-        className={`absolute left-4 top-3 z-20 flex h-9 w-16 items-center rounded-full border p-1 shadow-sm cursor-pointer focus-visible:outline-offset-2 ${controls}`}
+        className={`absolute right-3 top-2 z-20 grid size-11 place-items-center cursor-pointer rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 ${dark ? "text-white" : "text-black"}`}
       >
-        <span className={`grid size-6 place-items-center rounded-full motion-safe:transition-transform ${dark ? "translate-x-[30px] bg-white text-neutral-950" : "bg-neutral-900 text-white"}`}>
-          {dark ? <Moon size={15} /> : <Sun size={15} />}
-        </span>
+        {dark ? <Sun size={19} /> : <Moon size={19} />}
       </button>
+      <div
+        data-foreground-component
+        className={`absolute bottom-2 right-4 z-20 flex items-center gap-1 ${dark ? "text-white" : "text-black"}`}
+      >
+        <button
+          type="button"
+          aria-label={playing ? "Pause music" : "Play music"}
+          onClick={toggleMusic}
+          className="grid size-11 cursor-pointer place-items-center rounded-full opacity-70 hover:opacity-100"
+        >
+          {playing ? <Volume2 size={18} /> : <VolumeX size={18} />}
+        </button>
+        <div className="flex flex-col items-end text-[11px] leading-5 tracking-wide">
+          <a
+            href="https://open.spotify.com/track/5IZ2nqUxdweIACqP6peAlP?si=21e0ddc8da8349c9"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="opacity-75 hover:opacity-100 hover:underline"
+          >
+            Audio 00wind by Next to Blue
+          </a>
+          <a
+            href="https://www.shadertoy.com/view/fljBWc"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="opacity-75 hover:opacity-100 hover:underline"
+          >
+            &ldquo;Liquid Toy&rdquo; by Leon Denise
+          </a>
+        </div>
+      </div>
       <ProfileCard
         links={LINKS}
+        glassRef={useCanvasBlur ? glassRef : undefined}
         isCardOpen={isCardOpen}
         setIsCardOpen={setIsCardOpen}
         variant={dark ? "dark" : "light"}
@@ -92,7 +176,7 @@ export default function Component() {
           aria-label="Open profile card"
           variant="outline"
           size="icon"
-          className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-20 h-10 w-10 border ${controls}`}
+          className={`fixed bottom-16 left-1/2 -translate-x-1/2 z-20 h-10 w-10 border ${controls}`}
         >
           <Menu size={20} />
         </Button>

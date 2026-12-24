@@ -34,8 +34,8 @@ type LiquidToyBackgroundProps = {
    * 10% of the screen splits the image into heightmap / normals / tint.
    */
   showDebugLayers?: boolean
-  /** Render the "Liquid toy by Leon Denise" attribution link (default: true). */
-  showCredit?: boolean
+  /** Small copy of the current frame for browsers with unreliable backdrop blur. */
+  glassRef?: React.RefObject<HTMLCanvasElement | null>
   /** Play a note on click, pitched by where the click landed (default: true). */
   playClickNotes?: boolean
 }
@@ -537,7 +537,7 @@ export default function LiquidToyBackground({
   maxPixelRatio = 2,
   followCursor = true,
   showDebugLayers = false,
-  showCredit = true,
+  glassRef,
   playClickNotes = true,
 }: LiquidToyBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -697,6 +697,9 @@ export default function LiquidToyBackground({
       disposeTargets()
       return
     }
+
+    const glass = glassRef?.current
+    const copy = glass?.getContext('2d')
 
     let animationFrame = 0
     let running = true
@@ -927,6 +930,16 @@ export default function LiquidToyBackground({
       gl.uniform1i(imageUniforms.channel1, 1)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
+      // Copy before WebGL discards the drawing buffer. The 16px blur only
+      // needs a low-resolution sample, and the closed card needs none.
+      if (glass && copy && !glass.closest('[inert]')) {
+        const width = Math.ceil(canvas.clientWidth / 5)
+        const height = Math.ceil(canvas.clientHeight / 5)
+        if (glass.width !== width) glass.width = width
+        if (glass.height !== height) glass.height = height
+        copy.drawImage(canvas, 0, 0, width, height)
+      }
+
       animationFrame = requestAnimationFrame(render)
     }
 
@@ -989,22 +1002,9 @@ export default function LiquidToyBackground({
       gl.deleteProgram(bufferProgram)
       gl.deleteProgram(imageProgram)
     }
-  }, [contextEpoch, maxPixelRatio, followCursor, showDebugLayers, playClickNotes])
+  }, [glassRef, contextEpoch, maxPixelRatio, followCursor, showDebugLayers, playClickNotes])
 
   return (
-    <>
-      <canvas ref={canvasRef} className={className} style={{ pointerEvents: 'none' }} aria-hidden />
-      {showCredit && (
-        <a
-          href="https://www.shadertoy.com/view/fljBWc"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-foreground-component
-          className={`absolute bottom-3 right-3 z-30 text-[10px] tracking-wide transition-colors ${dark ? 'text-white/70 hover:text-white' : 'text-black/65 hover:text-black'}`}
-        >
-          &ldquo;Liquid Toy&rdquo; by Leon Denise
-        </a>
-      )}
-    </>
+    <canvas ref={canvasRef} className={className} style={{ pointerEvents: 'none' }} aria-hidden />
   )
 }

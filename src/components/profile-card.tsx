@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 export type ProfileCardVariant = "dark" | "light";
 
 /** How long the card stays out of the way on load, leaving the liquid alone. */
-const ENTRANCE_DELAY_MS = 3000;
+const ENTRANCE_DELAY_MS = 2500;
 /** How long it then takes to drift into focus. */
 const ENTRANCE_DURATION_MS = 1800;
 /**
@@ -118,6 +118,7 @@ type ProfileCardProps = {
     url: string;
     icon: React.ElementType;
   }>;
+  glassRef?: React.RefObject<HTMLCanvasElement | null>;
   isCardOpen?: boolean;
   setIsCardOpen?: (open: boolean) => void;
   /** Colour scheme to render against the page background (default: dark). */
@@ -126,6 +127,7 @@ type ProfileCardProps = {
 
 export default function ProfileCard({
   links,
+  glassRef,
   isCardOpen,
   setIsCardOpen,
   variant = "dark",
@@ -220,6 +222,7 @@ export default function ProfileCard({
       const yaw = wave(FLOAT_YAW_PERIOD_S, FLOAT_TILT_DEG);
 
       card.style.transform =
+        `perspective(${PERSPECTIVE_PX}px) ` +
         `translate3d(${drift.toFixed(3)}px, ${lift.toFixed(3)}px, 0) ` +
         `rotateX(${(tilt.pitch + pitch).toFixed(3)}deg) ` +
         `rotateY(${(tilt.yaw + yaw).toFixed(3)}deg)`;
@@ -255,13 +258,12 @@ export default function ProfileCard({
     // swallow clicks meant for whatever sits behind it.
     <div
       className="relative z-10 min-h-dvh flex items-center justify-center px-4 py-16 pointer-events-none"
-      style={{ perspective: `${PERSPECTIVE_PX}px` }}
     >
       <Card
         ref={cardRef}
         inert={waiting || !isCardOpen}
         data-foreground-component
-        className={`w-full select-none max-w-md mx-auto rounded-2xl px-8 py-3 min-[450px]:py-8 border shadow-2xl gap-0 ${styles.card}
+        className={`w-full select-none max-w-md mx-auto relative isolate ${glassRef ? "" : "backdrop-blur-lg"} rounded-2xl px-8 py-3 min-[450px]:py-8 border shadow-2xl gap-0 ${styles.card}
            ${isCardOpen && !waiting ? "pointer-events-auto" : "pointer-events-none"}`}
         style={{
           opacity: isCardOpen && !waiting ? 1 : 0,
@@ -270,6 +272,15 @@ export default function ProfileCard({
             : "opacity 180ms ease",
         }}
       >
+        {glassRef && (
+          <div aria-hidden="true" className="absolute inset-0 -z-10 overflow-hidden rounded-[inherit] pointer-events-none">
+            <canvas
+              ref={glassRef}
+              className="absolute left-1/2 top-1/2 h-dvh w-screen max-w-none -translate-x-1/2 -translate-y-1/2 blur-lg"
+            />
+            <div className={`absolute inset-0 ${styles.card}`} />
+          </div>
+        )}
         <CardHeader className="pb-4 pr-0">
           <CardTitle className="sr-only">Profile</CardTitle>
           <CardAction>
